@@ -1,0 +1,22 @@
+import { createClient } from '@supabase/supabase-js';
+
+export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+
+export const isConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+// The publishable key is meant to be in the browser. Row Level Security in the
+// database is what protects the data. Never put a secret key here.
+export const supabase = createClient(SUPABASE_URL ?? 'http://localhost', SUPABASE_KEY ?? 'missing', {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+});
+
+/** Turns database errors into something a person can read. */
+export function friendlyError(e: unknown): string {
+  const msg = (e as { message?: string })?.message ?? String(e);
+  if (/Invalid login credentials/i.test(msg)) return 'The email or password is incorrect.';
+  if (/Email not confirmed/i.test(msg)) return 'Please confirm your email first. Check your inbox.';
+  if (/rate limit/i.test(msg)) return 'Too many tries. Please wait a minute and try again.';
+  if (/Failed to fetch|NetworkError/i.test(msg)) return 'Can\'t reach the server. Check your connection.';
+  return msg;
+}
