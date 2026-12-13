@@ -28,6 +28,8 @@ import { renderMessage } from '../lib/emoticons';
 import { Window } from './Window';
 import { PICTURES, Picture, StatusIcon } from './Picture';
 import { ChatWindowBody, ToolIcon, type Person } from './ChatWindow';
+import { BrandStrip, SmallBuddy } from './Brand';
+import { AboutBox, Taskbar } from './Chrome';
 
 type Win = { id: string; minimized: boolean; flash: boolean; shakeKey: number; z: number; pos: { x: number; y: number } };
 type Toast = { id: number; title: string; body?: ReactNode; pic?: string; onClick?: () => void };
@@ -61,6 +63,7 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
   });
   const [muted, setMutedState] = useState(isMuted());
   const [loadError, setLoadError] = useState('');
+  const [about, setAbout] = useState(false);
 
   // Latest values for realtime handlers.
   const r = useRef({ contacts, wins, activeId, myStatus, convs, me, messages, extraPeople });
@@ -348,7 +351,7 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
   const anyFlash = wins.some((w) => w.flash);
   useEffect(() => {
     if (!anyFlash) {
-      document.title = 'Secure Chat Messenger';
+      document.title = 'Messenger';
       return;
     }
     const flashing = wins.find((w) => w.flash);
@@ -357,11 +360,11 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
     let on = false;
     const t = setInterval(() => {
       on = !on;
-      document.title = on ? `✉ ${who || 'New message'}` : 'Secure Chat Messenger';
+      document.title = on ? `✉ ${who || 'New message'}` : 'Messenger';
     }, 1000);
     return () => {
       clearInterval(t);
-      document.title = 'Secure Chat Messenger';
+      document.title = 'Messenger';
     };
   }, [anyFlash, wins, convs, personName, userId]);
 
@@ -382,6 +385,18 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
   function setStyle(s: MessageStyle) {
     setStyleState(s);
     localStorage.setItem('sc.style', JSON.stringify(s));
+  }
+
+  const toggleMute = () => {
+    setMuted(!muted);
+    setMutedState(!muted);
+  };
+
+  async function nudgeIn(convId: string) {
+    const m = await sendNudge(convId);
+    addMessage(m);
+    playNudge();
+    setWins((ws) => ws.map((x) => (x.id === convId ? { ...x, shakeKey: Date.now() } : x)));
   }
 
   const closeWin = (id: string) => {
@@ -443,9 +458,37 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
   return (
     <>
       <Window
-        title="Secure Chat Messenger"
-        icon={<StatusIcon status={myStatus} size={16} />}
-        initial={{ x: 24, y: 24, w: 320, h: Math.min(660, window.innerHeight - 80) }}
+        title="Messenger"
+        icon={<SmallBuddy size={16} />}
+        initial={{ x: 24, y: 24, w: 330, h: Math.min(680, window.innerHeight - 80) }}
+        menu={[
+          {
+            label: 'File',
+            items: [
+              { label: 'Change display picture…', onClick: () => setDialog({ kind: 'picture' }) },
+              'separator',
+              { label: 'Sign out', onClick: signOut },
+            ],
+          },
+          { label: 'Contacts', items: [{ label: 'Add a contact…', onClick: () => setDialog({ kind: 'add' }) }] },
+          {
+            label: 'Actions',
+            items: MY_STATUSES.map((s) => ({ label: `My status: ${STATUS_LABEL[s]}`, checked: myStatus === s, onClick: () => changeStatus(s) })),
+          },
+          {
+            label: 'Tools',
+            items: [
+              { label: 'Play sounds', checked: !muted, onClick: toggleMute },
+              {
+                label: 'Desktop alerts',
+                checked: 'Notification' in window && Notification.permission === 'granted',
+                disabled: !('Notification' in window) || Notification.permission !== 'default',
+                onClick: () => Notification.requestPermission(),
+              },
+            ],
+          },
+          { label: 'Help', items: [{ label: 'About Messenger', onClick: () => setAbout(true) }] },
+        ]}
         minSize={{ w: 260, h: 380 }}
         z={main.z}
         active={activeId === MAIN}
@@ -464,10 +507,7 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
           onProfile={(f) => updateProfile(userId, f).then(() => setMe({ ...me, ...f }))}
           onAdd={() => setDialog({ kind: 'add' })}
           onPicture={() => setDialog({ kind: 'picture' })}
-          onMute={() => {
-            setMuted(!muted);
-            setMutedState(!muted);
-          }}
+          onMute={toggleMute}
           onSignOut={signOut}
           onRespond={async (id, accept) => {
             await rpc('respond_contact', { p_contact_id: id, p_accept: accept });
@@ -515,6 +555,18 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
             onFocus={() => activeId !== w.id && focusWin(w.id)}
             onMinimize={() => minimizeWin(w.id)}
             onClose={() => closeWin(w.id)}
+            menu={[
+              { label: 'File', items: [{ label: 'Close', onClick: () => closeWin(w.id) }] },
+              {
+                label: 'Actions',
+                items: [
+                  { label: 'Send a nudge', onClick: () => nudgeIn(w.id).catch((e) => toast({ title: 'Couldn\'t send the nudge', body: friendlyError(e) })) },
+                  { label: 'Invite someone…', onClick: () => setDialog({ kind: 'invite', convId: w.id }) },
+                ],
+              },
+              { label: 'Tools', items: [{ label: 'Play sounds', checked: !muted, onClick: toggleMute }] },
+              { label: 'Help', items: [{ label: 'About Messenger', onClick: () => setAbout(true) }] },
+            ]}
           >
             <ChatWindowBody
               conv={conv}
@@ -526,12 +578,7 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
               active={activeId === w.id}
               onStyle={setStyle}
               onSend={async (body) => addMessage(await sendMessage(w.id, body, style))}
-              onNudge={async () => {
-                const m = await sendNudge(w.id);
-                addMessage(m);
-                playNudge();
-                setWins((ws) => ws.map((x) => (x.id === w.id ? { ...x, shakeKey: Date.now() } : x)));
-              }}
+              onNudge={() => nudgeIn(w.id)}
               onInvite={() => setDialog({ kind: 'invite', convId: w.id })}
               onRead={() => markRead(w.id)}
             />
@@ -567,7 +614,7 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
               setToasts((all) => all.filter((x) => x.id !== t.id));
             }}
           >
-            <div className="toast-title">Secure Chat Messenger</div>
+            <div className="toast-title">Messenger</div>
             <div className="toast-content">
               {t.pic && <Picture pic={t.pic} size={40} />}
               <div>
@@ -579,36 +626,24 @@ export function Messenger({ userId, email }: { userId: string; email: string }) 
         ))}
       </div>
 
-      <div className="taskbar">
-        <button className={`taskbar-start`} onClick={() => focusWin(MAIN)}>
-          <StatusIcon status={myStatus} size={18} /> Secure Chat
-        </button>
-        <div className="taskbar-items">
-          {wins.map((w) => (
-            <button
-              key={w.id}
-              className={`taskbar-item ${activeId === w.id && !w.minimized ? 'pressed' : ''} ${w.flash ? 'flash' : ''}`}
-              onClick={() => (activeId === w.id && !w.minimized ? minimizeWin(w.id) : focusWin(w.id))}
-              title={convTitle(convs.get(w.id))}
-            >
-              <ConvIcon /> <span>{convTitle(convs.get(w.id))}</span>
-            </button>
-          ))}
-        </div>
-        <div className="tray">
-          <button
-            className="tray-btn"
-            title={muted ? 'Sounds are off' : 'Sounds are on'}
-            onClick={() => {
-              setMuted(!muted);
-              setMutedState(!muted);
-            }}
-          >
+      {about && <AboutBox onClose={() => setAbout(false)} />}
+
+      <Taskbar
+        onStart={() => focusWin(MAIN)}
+        items={wins.map((w) => ({
+          id: w.id,
+          label: convTitle(convs.get(w.id)),
+          icon: <ConvIcon />,
+          pressed: activeId === w.id && !w.minimized,
+          flash: w.flash,
+          onClick: () => (activeId === w.id && !w.minimized ? minimizeWin(w.id) : focusWin(w.id)),
+        }))}
+        tray={
+          <button className="tray-btn" title={muted ? 'Sounds are off' : 'Sounds are on'} onClick={toggleMute}>
             <ToolIcon kind={muted ? 'mute' : 'sound'} />
           </button>
-          <Clock />
-        </div>
-      </div>
+        }
+      />
     </>
   );
 }
@@ -676,6 +711,7 @@ function ContactList({ me, email, myStatus, contacts, muted, onStatus, onOpen, o
 
   return (
     <div className="main">
+      <BrandStrip />
       <div className="me-panel">
         <button className="me-picture" onClick={onPicture} title="Change your display picture">
           <Picture pic={me.picture} status={myStatus} size={60} />
@@ -878,7 +914,7 @@ function Modal({
   const inConv = new Set(conv?.conversation_members.map((m) => m.user_id) ?? []);
   const invitable = contacts.filter((c) => c.state === 'accepted' && !inConv.has(c.id));
 
-  const title = dialog.kind === 'add' ? 'Add a Contact' : dialog.kind === 'picture' ? 'Display Picture' : dialog.kind === 'invite' ? 'Invite Someone' : 'Secure Chat Messenger';
+  const title = dialog.kind === 'add' ? 'Add a Contact' : dialog.kind === 'picture' ? 'Display Picture' : dialog.kind === 'invite' ? 'Invite Someone' : 'Messenger';
 
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -970,15 +1006,6 @@ function Modal({
       </div>
     </div>
   );
-}
-
-function Clock() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  return <span className="clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>;
 }
 
 function ConvIcon() {

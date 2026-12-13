@@ -1,4 +1,4 @@
-# Secure Chat Messenger (web)
+# Messenger (web)
 
 A classic 2000s-style instant messenger that runs in the browser: contact list with
 online status, personal messages and display pictures; conversation windows you can

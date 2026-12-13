@@ -7,8 +7,25 @@ export const isConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 // The publishable key is meant to be in the browser. Row Level Security in the
 // database is what protects the data. Never put a secret key here.
+// "Sign me in automatically": keep the sign-in in localStorage (survives closing the
+// browser). Unticked, it lives in sessionStorage and ends when the tab closes.
+export const AUTO_SIGNIN_KEY = 'sc.autoSignIn';
+export const autoSignIn = () => localStorage.getItem(AUTO_SIGNIN_KEY) !== '0';
+const authStorage = {
+  getItem: (k: string) => localStorage.getItem(k) ?? sessionStorage.getItem(k),
+  setItem: (k: string, v: string) => {
+    const [keep, drop] = autoSignIn() ? [localStorage, sessionStorage] : [sessionStorage, localStorage];
+    keep.setItem(k, v);
+    drop.removeItem(k);
+  },
+  removeItem: (k: string) => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  },
+};
+
 export const supabase = createClient(SUPABASE_URL ?? 'http://localhost', SUPABASE_KEY ?? 'missing', {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
 });
 
 /** Turns database errors into something a person can read. */
