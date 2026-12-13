@@ -19,8 +19,12 @@ It is its own service with its own Supabase project (separate from the Secure Ch
 
 ## Deploy
 
-`npm run build` makes a static site in `dist/`. Host it on any static host
-(Netlify, Vercel, Cloudflare Pages…) with the two `VITE_` variables set at build time.
+Live at https://jeerapongss-svg.github.io/secure-chat-messenger/
+
+Every push to `main` builds and publishes to GitHub Pages (`.github/workflows/deploy.yml`).
+The Supabase URL and publishable key come from the repository's Actions **variables**
+(`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`). In Supabase, Site URL is the live
+address and `http://localhost:5180/**` is an allowed redirect for local testing.
 
 ## Security
 
