@@ -16,7 +16,9 @@ export function friendlyError(e: unknown): string {
   const msg = (e as { message?: string })?.message ?? String(e);
   if (/Invalid login credentials/i.test(msg)) return 'The email or password is incorrect.';
   if (/Email not confirmed/i.test(msg)) return 'Please confirm your email first. Check your inbox.';
+  if (/email rate limit/i.test(msg)) return 'We can\'t send more emails right now. Please try again in an hour.';
   if (/rate limit/i.test(msg)) return 'Too many tries. Please wait a minute and try again.';
+  if (/Database error saving new user/i.test(msg)) return 'Sign-up isn\'t working on the server right now. Please try again later.';
   if (/Failed to fetch|NetworkError/i.test(msg)) return 'Can\'t reach the server. Check your connection.';
   return msg;
 }
