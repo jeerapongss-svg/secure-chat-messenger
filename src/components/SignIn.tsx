@@ -48,7 +48,7 @@ export function SignIn({ recovering, onRecovered }: { recovering: boolean; onRec
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin },
+          options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin + import.meta.env.BASE_URL },
         });
         if (error) throw error;
         if (!data.session) {
@@ -58,7 +58,7 @@ export function SignIn({ recovering, onRecovered }: { recovering: boolean; onRec
           setConfirm('');
         }
       } else if (mode === 'forgot') {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + import.meta.env.BASE_URL });
         if (error) throw error;
         setInfo('If that email has an account, we sent a link to reset the password.');
       } else {
